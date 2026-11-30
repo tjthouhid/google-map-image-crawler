@@ -1,0 +1,4 @@
+# One Google Maps URL or business name/address per line. Lines starting with # are ignored.
+Dishoom Shoreditch, London
+10 Downing Street, London
+https://www.google.com/maps/place/Tower+Bridge/

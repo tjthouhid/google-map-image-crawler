@@ -1,0 +1,12 @@
+{
+  "files": {
+    ".claude/agents/tj-architect.md": "8204d821763b6f442e7bc89fac622d34bf3b123a7fa839279d612eeda0db1011",
+    ".claude/agents/tj-builder.md": "ed07f5f4824aaa1bd735bacba3f52655538ae120942ea3a4d3ea25379ec4fd65",
+    ".claude/agents/tj-implementer.md": "6715ff77fec929d2a98d0a6a1d999187ecb6aa0affbaf6470acb4c915665cd9a",
+    ".claude/agents/tj-reviewer.md": "02560e802e26239f5351c0eb128958d5315c768edd5f49637d73330ce2596d40",
+    ".claude/agents/tj-scout.md": "71e12b06f6983c15200476be539ab934b68380726fbf030ed065ece4a0d65309",
+    ".claude/tjforge/quiet-test.sh": "ee27b6216163cdef9624109ce99d670dd7227aed6ecbf953c2133b522fe30d97",
+    ".githooks/commit-msg": "a47d2ada8222bda9151d50b13a477f2c50d5051b68298f3a5e989d10d68b1e77",
+    "CLAUDE.md#tjforge": "81466c7e2e958a7aea17a6b8c4f30bf50373e3be9ab30c8fc6fb2689e4ec0f66"
+  }
+}

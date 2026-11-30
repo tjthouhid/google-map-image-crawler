@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+
+# Local data: downloaded photos, browser cookies, personal input list
+photos/
+.browser-profile/
+urls.txt
+
+# OS
+.DS_Store

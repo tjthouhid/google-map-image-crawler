@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maps Photo Grabber</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #fff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc;
+    --accent: #1f6feb; --accent-ink: #fff;
+    --ok: #1a7f37; --ok-bg: #e6f4ea; --warn: #9a6700; --warn-bg: #fff4d6;
+    --bad: #c62828; --bad-bg: #fdecec; --run: #1f6feb; --run-bg: #e8f0fe; --idle-bg: #efeee9;
+    --radius: 10px; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --panel: #1d1d1b; --ink: #ecebe7; --muted: #9b9a95; --line: #302f2c;
+      --ok-bg: #12301c; --ok: #5bd47b; --warn-bg: #3a2e0c; --warn: #e8b931;
+      --bad-bg: #3b1515; --bad: #ff7b72; --run-bg: #152844; --run: #79b8ff; --idle-bg: #2a2926;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  .activity { color: var(--muted); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 8px; vertical-align: 1px; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-bg); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .dot.on { animation: none; } }
+
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 7px 14px; border-radius: 8px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.danger { color: var(--bad); }
+  button.link { border: 0; background: none; padding: 2px 6px; color: var(--muted); }
+  button.link:hover { color: var(--ink); }
+
+  main { display: grid; grid-template-columns: 360px 1fr; gap: 20px; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .panel + .panel { margin-top: 16px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+
+  textarea { width: 100%; min-height: 180px; resize: vertical; font: 12px/1.5 var(--mono); padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .drop { margin-top: 10px; border: 1.5px dashed var(--line); border-radius: 8px; padding: 12px; text-align: center; color: var(--muted); cursor: pointer; }
+  .drop.over { border-color: var(--accent); color: var(--accent); background: var(--run-bg); }
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .row .grow { flex: 1; }
+  label.check { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+  .settings { display: grid; grid-template-columns: 1fr 90px; gap: 8px 10px; align-items: center; }
+  .settings label { color: var(--muted); font-size: 13px; }
+  .settings input[type=number] { width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+
+  .summary { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; }
+  .summary .big { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .summary .stat { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .summary .stat b { color: var(--ink); font-weight: 600; }
+  .bar { height: 8px; border-radius: 4px; background: var(--idle-bg); overflow: hidden; display: flex; margin: 12px 0 4px; }
+  .bar span { display: block; height: 100%; transition: width .4s; }
+  .bar .s-done { background: var(--ok); } .bar .s-no_photos { background: var(--warn); } .bar .s-failed { background: var(--bad); } .bar .s-running, .bar .s-blocked { background: var(--run); }
+
+  .tabs { display: flex; gap: 4px; margin: 16px 0 10px; flex-wrap: wrap; align-items: center; }
+  .tabs button { border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  .tabs button.active { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+  .tabs .spacer { flex: 1; }
+
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: start; }
+  .item.running { border-color: var(--run); box-shadow: 0 0 0 1px var(--run); }
+  .badge { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 3px 8px; border-radius: 999px; text-align: center; white-space: nowrap; }
+  .b-queued { background: var(--idle-bg); color: var(--muted); }
+  .b-running, .b-blocked { background: var(--run-bg); color: var(--run); }
+  .b-done { background: var(--ok-bg); color: var(--ok); }
+  .b-no_photos { background: var(--warn-bg); color: var(--warn); }
+  .b-failed { background: var(--bad-bg); color: var(--bad); }
+  .title { font-weight: 600; word-break: break-word; }
+  .query { color: var(--muted); font: 12px/1.4 var(--mono); word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .error { color: var(--bad); font-size: 12px; margin-top: 4px; }
+  .thumbs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .thumbs img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; background: var(--idle-bg); cursor: zoom-in; }
+  .actions { display: flex; gap: 2px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+
+  .log { font: 12px/1.6 var(--mono); max-height: 220px; overflow: auto; color: var(--muted); white-space: pre-wrap; }
+  .log .t { opacity: .6; margin-right: 8px; }
+
+  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; align-items: center; justify-content: center; z-index: 20; cursor: zoom-out; }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 92vw; max-height: 92vh; border-radius: 6px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Maps Photo Grabber</h1>
+  <div class="activity" id="activity"><span class="dot" id="dot"></span><span id="activityText">Idle</span></div>
+  <button id="stopBtn" class="danger" disabled>Stop</button>
+  <button id="startBtn" class="primary">Start</button>
+</header>
+
+<main>
+  <aside>
+    <section class="panel">
+      <h2>Import places</h2>
+      <textarea id="input" placeholder="One per line: a Google Maps URL, or a business name / address&#10;&#10;https://www.google.com/maps/place/...&#10;https://maps.app.goo.gl/...&#10;Dishoom Shoreditch, London"></textarea>
+      <div class="drop" id="drop">Drop a .txt or .csv file here, or click to choose<input type="file" id="file" accept=".txt,.csv,text/plain,text/csv" hidden></div>
+      <div class="row">
+        <label class="check grow"><input type="checkbox" id="redo"> Re-download places already done</label>
+        <button id="addBtn" class="primary">Add to queue</button>
+      </div>
+      <div class="hint">Lines starting with # are ignored. Duplicates are skipped.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Settings</h2>
+      <div class="settings">
+        <label for="s-max_photos">Photos per place</label><input type="number" id="s-max_photos" min="1" max="200">
+        <label for="s-min_delay">Min pause between places (s)</label><input type="number" id="s-min_delay" min="0" step="1">
+        <label for="s-max_delay">Max pause between places (s)</label><input type="number" id="s-max_delay" min="0" step="1">
+        <label for="s-long_every">Long break every N places (0 = off)</label><input type="number" id="s-long_every" min="0">
+        <label for="s-size">Photo size (longest side, px)</label><input type="number" id="s-size" min="200" step="100">
+        <label for="s-headless">Hide browser window</label><input type="checkbox" id="s-headless">
+      </div>
+      <div class="hint">Settings apply when you press Start. Slower is safer; a hidden browser gets blocked more often.</div>
+    </section>
+  </aside>
+
+  <section>
+    <div class="panel">
+      <div class="summary">
+        <div><span class="big" id="doneCount">0</span> <span class="stat">of <b id="totalCount">0</b> finished</span></div>
+        <div class="stat"><b id="photoCount">0</b> photos saved</div>
+        <div class="stat" id="eta"></div>
+      </div>
+      <div class="bar" id="bar"></div>
+      <div class="hint">Saved to <span id="outDir" style="font-family:var(--mono)"></span></div>
+
+      <div class="tabs" id="tabs">
+        <button data-f="all" class="active">All</button>
+        <button data-f="queued">Queued</button>
+        <button data-f="done">Done</button>
+        <button data-f="no_photos">No photos</button>
+        <button data-f="failed">Failed</button>
+        <span class="spacer"></span>
+        <button class="link" id="retryAll">Retry failed</button>
+        <button class="link" id="clearQueued">Clear queue</button>
+        <button class="link" id="clearFinished">Hide finished</button>
+      </div>
+      <div class="list" id="list"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Activity</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
+</main>
+
+<div class="lightbox" id="lightbox"><img alt=""></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const LABEL = { queued: "Queued", running: "Working", blocked: "CAPTCHA", done: "Done", no_photos: "No photos", failed: "Failed" };
+const SETTING_KEYS = ["max_photos", "min_delay", "max_delay", "long_every", "size", "headless"];
+let filter = "all", last = null, settingsLoaded = false, lastListKey = "";
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.json();
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function fmtTime(s) { if (s < 60) return s + "s"; const m = Math.floor(s / 60); return m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`; }
+
+function readSettings() {
+  const out = {};
+  for (const k of SETTING_KEYS) { const el = $("#s-" + k); out[k] = el.type === "checkbox" ? el.checked : Number(el.value); }
+  return out;
+}
+
+function render(st) {
+  last = st;
+  if (!settingsLoaded) {
+    for (const k of SETTING_KEYS) { const el = $("#s-" + k); if (el.type === "checkbox") el.checked = st.settings[k]; else el.value = st.settings[k]; }
+    settingsLoaded = true;
+  }
+  // header
+  $("#dot").classList.toggle("on", st.running);
+  let act = st.stopping ? "Stopping…" : st.activity;
+  if (st.wait_left != null) act += ` · ${fmtTime(st.wait_left)}`;
+  $("#activityText").textContent = act;
+  const queued = st.counts.queued || 0;
+  $("#startBtn").disabled = st.running || queued === 0;
+  $("#startBtn").textContent = st.running ? "Running" : queued ? `Start (${queued})` : "Start";
+  $("#stopBtn").disabled = !st.running || st.stopping;
+
+  // summary
+  const c = st.counts, total = st.items.length;
+  const finished = (c.done || 0) + (c.no_photos || 0) + (c.failed || 0);
+  $("#doneCount").textContent = finished;
+  $("#totalCount").textContent = total;
+  $("#photoCount").textContent = st.items.reduce((a, it) => a + (it.status === "done" ? it.photos || 0 : 0), 0);
+  $("#outDir").textContent = st.out_dir;
+  const avg = (st.settings.min_delay + st.settings.max_delay) / 2 + 15;
+  const left = queued + (c.running || 0);
+  $("#eta").textContent = st.running && left ? `about ${fmtTime(Math.round(left * avg))} left` : "";
+  $("#bar").innerHTML = total ? ["done", "no_photos", "failed", "running", "blocked"].map(s => c[s] ? `<span class="s-${s}" style="width:${c[s] / total * 100}%"></span>` : "").join("") : "";
+  for (const b of document.querySelectorAll("#tabs [data-f]")) {
+    const f = b.dataset.f, n = f === "all" ? total : (c[f] || 0) + (f === "queued" ? (c.running || 0) + (c.blocked || 0) : 0);
+    b.textContent = `${b.dataset.label || (b.dataset.label = b.textContent)} ${n}`;
+  }
+
+  // list (only redraw when something changed, so thumbnails don't flicker)
+  const shown = st.items.filter(it => filter === "all" || it.status === filter || (filter === "queued" && ["running", "blocked"].includes(it.status)));
+  shown.sort((a, b) => (b.status === "running" || b.status === "blocked") - (a.status === "running" || a.status === "blocked"));
+  const key = filter + JSON.stringify(shown.map(it => [it.id, it.status, it.photos, it.thumbs.length]));
+  if (key !== lastListKey) {
+    lastListKey = key;
+    $("#list").innerHTML = shown.length ? shown.map(itemHTML).join("") :
+      `<div class="empty">${total ? "Nothing here." : "Paste some Google Maps links on the left, then press <b>Add to queue</b>."}</div>`;
+  }
+
+  // log
+  const log = $("#log"), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+  log.innerHTML = st.log.map(l => `<div><span class="t">${new Date(l.t * 1000).toLocaleTimeString()}</span>${esc(l.msg)}</div>`).join("");
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+function itemHTML(it) {
+  const title = it.name || (/^https?:/i.test(it.query) ? "Google Maps link" : it.query);
+  const canRetry = ["failed", "no_photos", "done"].includes(it.status);
+  return `<div class="item ${it.status}">
+    <span class="badge b-${it.status}">${LABEL[it.status] || it.status}${it.status === "done" ? " · " + it.photos : ""}</span>
+    <div>
+      <div class="title">${esc(title)}</div>
+      <div class="query" title="${esc(it.query)}">${esc(it.query)}</div>
+      ${it.error ? `<div class="error">${esc(it.error)}</div>` : ""}
+      ${it.thumbs.length ? `<div class="thumbs">${it.thumbs.map(u => `<img loading="lazy" src="${esc(u)}" alt="">`).join("")}</div>` : ""}
+    </div>
+    <div class="actions">
+      ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener"><button class="link" title="Open in Google Maps">Open</button></a>` : ""}
+      ${canRetry ? `<button class="link" data-retry="${it.id}">${it.status === "failed" ? "Retry" : "Redo"}</button>` : ""}
+      ${it.status !== "running" && it.status !== "blocked" ? `<button class="link" data-remove="${it.id}" title="Remove from list">✕</button>` : ""}
+    </div>
+  </div>`;
+}
+
+async function refresh() {
+  try { render(await api("/api/status")); } catch { $("#activityText").textContent = "Can't reach the server. Is web_app.py still running?"; }
+}
+
+// import
+async function addText(text, csv) {
+  const r = await api("/api/add", { text, csv, redo: $("#redo").checked });
+  toast(`Added ${r.added}` + (r.skipped ? `, skipped ${r.skipped}` : ""));
+  refresh();
+  return r;
+}
+$("#addBtn").onclick = async () => {
+  const text = $("#input").value;
+  if (!text.trim()) return toast("Paste some links first");
+  const r = await addText(text, false);
+  if (r.added || r.skipped) $("#input").value = "";
+};
+async function loadFile(f) {
+  const text = await f.text();
+  await addText(text, /\.csv$/i.test(f.name));
+}
+const drop = $("#drop");
+drop.onclick = () => $("#file").click();
+$("#file").onchange = e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ""; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
+
+// controls
+$("#startBtn").onclick = async () => { await api("/api/start", { settings: readSettings() }); refresh(); };
+$("#stopBtn").onclick = async () => { await api("/api/stop", {}); refresh(); };
+$("#retryAll").onclick = async () => { await api("/api/retry", {}); refresh(); };
+$("#clearQueued").onclick = async () => { await api("/api/remove", { which: "queued" }); refresh(); };
+$("#clearFinished").onclick = async () => { await api("/api/remove", { which: "finished" }); refresh(); };
+for (const k of SETTING_KEYS) $("#s-" + k).onchange = () => api("/api/settings", readSettings());
+$("#tabs").onclick = e => {
+  const b = e.target.closest("[data-f]"); if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll("#tabs [data-f]").forEach(x => x.classList.toggle("active", x === b));
+  lastListKey = ""; if (last) render(last);
+};
+$("#list").onclick = async e => {
+  const img = e.target.closest(".thumbs img");
+  if (img) { $("#lightbox img").src = img.src; $("#lightbox").classList.add("open"); return; }
+  const r = e.target.closest("[data-retry]"), x = e.target.closest("[data-remove]");
+  if (r) { await api("/api/retry", { id: +r.dataset.retry }); refresh(); }
+  if (x) { await api("/api/remove", { id: +x.dataset.remove }); refresh(); }
+};
+$("#lightbox").onclick = () => $("#lightbox").classList.remove("open");
+document.onkeydown = e => { if (e.key === "Escape") $("#lightbox").classList.remove("open"); };
+
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>
